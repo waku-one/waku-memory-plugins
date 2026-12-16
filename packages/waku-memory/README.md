@@ -157,6 +157,9 @@ Members of a space see the names of hidden columns, not their contents.
 Nobody else sees the table until you confirm it on that page. Only you can
 share it into a space.
 
+The command waits up to 5 minutes for the file to reach Waku. A 10 MB file
+reaches Waku in that time on a connection of about 280 kbit/s or faster.
+
 Put a path that holds spaces in quotes. An agent such as Claude Code can run
 the same line when you ask it to put a spreadsheet into Waku.
 

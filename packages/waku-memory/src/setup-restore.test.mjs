@@ -471,6 +471,26 @@ test('a key Waku refuses: setup list says to sign in again', async () => {
   assert.match(h.errors[0], /did not accept the saved key\. Run "npx -y waku-memory login"/)
 })
 
+test('a request that fails: setup list prints its code, never the error text that quotes the key', async () => {
+  const { home, configDir } = newComputer()
+  const key = JSON.parse(readFileSync(join(configDir, 'config.json'), 'utf8')).key
+  const h = harness(home, configDir, { sources: [] })
+  h.deps.fetchImpl = async () => {
+    throw new TypeError(`Headers.append: "Bearer ${key}" is an invalid header value.`, { cause: { code: 'ECONNREFUSED' } })
+  }
+  assert.equal(await listSetup(h.deps), false)
+  assert.deepEqual(h.errors, ['Could not read the setup list: the request failed (ECONNREFUSED).'])
+  assert.ok(!h.errors.join('\n').includes(key))
+})
+
+test('an answer that is not JSON: setup list says so in its own sentence', async () => {
+  const { home, configDir } = newComputer()
+  const h = harness(home, configDir, { sources: [] })
+  h.deps.fetchImpl = async () => new Response('<html>gateway</html>', { status: 200 })
+  assert.equal(await listSetup(h.deps), false)
+  assert.deepEqual(h.errors, ['Could not read the setup list. Waku sent an answer that this command cannot read.'])
+})
+
 test('dispatch: setup list', () => {
   assert.deepEqual(dispatch(['setup', 'list']), { kind: 'setup-list' })
 })

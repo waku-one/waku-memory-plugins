@@ -28,6 +28,7 @@ import { basename, join, relative, sep } from 'node:path'
 
 import { type HookCommandEntry, isOwnEntry } from './capture.ts'
 import { CONFIG_FILE_NAME, SHIM_VERSION } from './hook.ts'
+import { requestFailure } from './request-failure.ts'
 
 export const SETUP_STATE_FILE = 'setup.json'
 
@@ -838,16 +839,6 @@ export function readSetupState(configDir: string): SetupState | undefined {
   } catch {
     return undefined
   }
-}
-
-// What a failed request may print: the error's code, never its message. A
-// fetch error's message can quote a header value, such as "Bearer <key>",
-// or the URL it could not parse, such as a signed upload address.
-// " (ECONNREFUSED)", " (no answer in time)" or "".
-export function requestFailure(err: unknown): string {
-  if (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError')) return ' (no answer in time)'
-  const code = (err as { cause?: { code?: unknown }; code?: unknown } | null)?.cause?.code ?? (err as { code?: unknown } | null)?.code
-  return typeof code === 'string' && /^[A-Z][A-Z0-9_]{1,39}$/.test(code) ? ` (${code})` : ''
 }
 
 export function readConfig(configDir: string): { url: string; key: string } | null {

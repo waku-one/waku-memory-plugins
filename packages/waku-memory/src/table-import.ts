@@ -20,12 +20,13 @@
 // error's own text. Text from the server is cut to 500 characters with its
 // control characters removed (printable).
 
-import { readFileSync, realpathSync, statSync } from 'node:fs'
+import { lstatSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { basename, isAbsolute, join, resolve } from 'node:path'
 
 import { sanitizeKey, urlPair } from './capture.ts'
 import { SHIM_VERSION } from './hook.ts'
-import { readConfig, requestFailure } from './setup-list.ts'
+import { requestFailure } from './request-failure.ts'
+import { readConfig } from './setup-list.ts'
 import { KEY_REFUSED } from './setup-restore.ts'
 
 export { KEY_REFUSED }
@@ -43,6 +44,9 @@ export const BAD_KEY =
 export const TABLES_OFF = 'Waku has not turned on tables for this account yet.'
 export const UNREADABLE = 'Waku sent an answer that this command cannot read.'
 export const NOT_RECEIVED = 'Waku did not receive the file. Run this command again.'
+export function linkSentence(name: string): string {
+  return `${printable(name)} is a link to a file that is not an .xlsx or .csv file.`
+}
 
 // The longest server text this command prints, and the most of a response
 // body it reads.
@@ -105,9 +109,13 @@ export function printable(text: string): string {
   return chars.length > PRINT_CHARS ? `${chars.slice(0, PRINT_CHARS).join('')}…` : cleaned
 }
 
-// At most `limit` bytes of the body, as text.
-async function readCapped(res: Response, limit: number): Promise<string | null> {
-  if (res.body === null) return ''
+// At most `limit` bytes of the body, as text. A body still arriving when the
+// request's timeout ends it is 'timeout', not unreadable, so the person
+// reads that Waku did not answer in time.
+type Body = { text: string } | 'too-large' | 'timeout' | 'failed'
+
+async function readCapped(res: Response, limit: number): Promise<Body> {
+  if (res.body === null) return { text: '' }
   const reader = res.body.getReader()
   const chunks: Uint8Array[] = []
   let total = 0
@@ -119,13 +127,13 @@ async function readCapped(res: Response, limit: number): Promise<string | null> 
       total += value.byteLength
       if (total > limit) {
         await reader.cancel().catch(() => {})
-        return null
+        return 'too-large'
       }
     }
-  } catch {
-    return null
+  } catch (err) {
+    return requestFailure(err) === ' (no answer in time)' ? 'timeout' : 'failed'
   }
-  return Buffer.concat(chunks).toString('utf8')
+  return { text: Buffer.concat(chunks).toString('utf8') }
 }
 
 type ToolAnswer = { ok: true; value: Record<string, unknown> } | { ok: false; text: string }
@@ -184,6 +192,7 @@ class McpSession {
     const res = await this.post({ jsonrpc: '2.0', id, method, params })
     if (method === 'initialize') this.sessionId = res.headers.get('mcp-session-id') ?? undefined
     const message = await readMessage(res, id)
+    if (message === 'timeout') throw new Unanswered('This command could not reach Waku (no answer in time).')
     if (message === null) throw new Unanswered(UNREADABLE)
     const error = message.error as { message?: unknown } | undefined
     if (error !== undefined) {
@@ -245,10 +254,12 @@ class McpSession {
 
 // The JSON-RPC answer with this id, from a JSON body or from the data lines
 // of an event stream. null when neither holds it, or the body is over
-// BODY_BYTES.
-async function readMessage(res: Response, id: number): Promise<Record<string, unknown> | null> {
-  const body = await readCapped(res, BODY_BYTES)
-  if (body === null) return null
+// BODY_BYTES; 'timeout' when the body stopped at the request's timeout.
+async function readMessage(res: Response, id: number): Promise<Record<string, unknown> | 'timeout' | null> {
+  const read = await readCapped(res, BODY_BYTES)
+  if (read === 'timeout') return 'timeout'
+  if (typeof read === 'string') return null
+  const body = read.text
   const candidates: string[] = (res.headers.get('content-type') ?? '').includes('text/event-stream')
     ? body
         .split(/\r?\n\r?\n/)
@@ -324,7 +335,17 @@ function readLocalFile(path: string): { real: string; data: Buffer } {
   } catch {
     throw new Refused(`No file exists at ${shown}.`)
   }
-  if (formatOf(basename(real)) === null) throw new Refused(WRONG_FORMAT)
+  if (formatOf(basename(real)) === null) {
+    // A link named .csv to a file of another type says what it is.
+    let link = false
+    try {
+      link = lstatSync(path).isSymbolicLink()
+    } catch {
+      // realpathSync found it, so this does not happen.
+    }
+    if (link && formatOf(basename(path)) !== null) throw new Refused(linkSentence(basename(path)))
+    throw new Refused(WRONG_FORMAT)
+  }
   try {
     const stat = statSync(real)
     if (!stat.isFile()) throw new Refused(`No file exists at ${shown}.`)

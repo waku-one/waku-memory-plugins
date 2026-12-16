@@ -28,7 +28,6 @@ import {
   resolvePath,
   tableImport,
 } from './table-import.ts'
-import { listSetup } from './setup-restore.ts'
 
 const KEY = 'waku_sk_' + 'k'.repeat(32)
 const TABLE = '3f9c2d1e-4b5a-4c6d-8e7f-0a1b2c3d4e5f'
@@ -571,7 +570,12 @@ test('the checks run on the real path of a link', async () => {
   const waku = fakeWaku({ tool: standard })
   const lines = output()
   assert.equal(await tableImport(deps(where, waku, lines), join(where.downloads, 'investors.csv')), false)
-  assert.deepEqual(lines.err, [WRONG_FORMAT])
+  assert.deepEqual(lines.err, ['investors.csv is a link to a file that is not an .xlsx or .csv file.'])
+  // A link whose own name is not .csv or .xlsx gets the plain sentence.
+  symlinkSync(secret, join(where.downloads, 'investors'))
+  const plain = output()
+  assert.equal(await tableImport(deps(where, fakeWaku({ tool: standard }), plain), join(where.downloads, 'investors')), false)
+  assert.deepEqual(plain.err, [WRONG_FORMAT])
   assert.equal(waku.requests.length, 0)
 
   const real = join(where.root, 'LinkedIn investors.csv')
@@ -608,16 +612,6 @@ test('a request with no answer stops at its timeout', async () => {
   }
   assert.ok(Date.now() - started < 5000)
   assert.deepEqual(lines.err, ['This command could not reach Waku (no answer in time).'])
-})
-
-test('setup list prints no fetch error text, only its code', async () => {
-  const where = place()
-  const errors = []
-  const fetchImpl = async () => {
-    throw new TypeError(`Headers.append: "Bearer ${KEY}" is an invalid header value.`, { cause: { code: 'ERR_INVALID_ARG' } })
-  }
-  assert.equal(await listSetup({ configDir: where.configDir, fetchImpl, log: () => {}, error: (line) => errors.push(line) }), false)
-  assert.deepEqual(errors, ['Could not read the setup list: the request failed (ERR_INVALID_ARG).'])
 })
 
 // run() sets the exit code the shell sees.
@@ -658,4 +652,30 @@ test('run: table import exits 0 on success and 1 on every failure', async () => 
   assert.deepEqual(missing.printed, [NO_KEY])
   assert.equal((await exitCodeOf(['table', 'import'], noKey.root)).code, 1)
   assert.equal((await exitCodeOf(['table', 'import', join(where.downloads, 'x.pdf')], where.root)).code, 1)
+})
+
+test('an event stream that stops at the timeout says Waku did not answer in time', async () => {
+  const { where, file } = withFixture()
+  // The answer to the first call starts, then never finishes. The stream
+  // ends with the request's own signal, as a real fetch body does.
+  const waku = fakeWaku({
+    tool: (params, id) => {
+      const signal = waku.requests.at(-1).signal
+      const stream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode(`event: message\ndata: {"jsonrpc":"2.0","id":${id},"res`))
+          signal.addEventListener('abort', () => controller.error(signal.reason))
+        },
+      })
+      return new Response(stream, { headers: { 'content-type': 'text/event-stream' } })
+    },
+  })
+  const lines = output()
+  const keepAlive = setInterval(() => {}, 1000)
+  try {
+    assert.equal(await tableImport({ ...deps(where, waku, lines), timeouts: { mcp: 100, put: 100 } }, file), false)
+  } finally {
+    clearInterval(keepAlive)
+  }
+  assert.deepEqual(lines.err, ['This command could not reach Waku (no answer in time).'])
 })

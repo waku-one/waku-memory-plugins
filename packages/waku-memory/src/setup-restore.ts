@@ -24,7 +24,8 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { APP_WORD, TYPE_WORD, display, parseToml, readConfig, requestFailure } from './setup-list.ts'
+import { requestFailure } from './request-failure.ts'
+import { APP_WORD, TYPE_WORD, display, parseToml, readConfig } from './setup-list.ts'
 
 export type ListedItem = {
   id: string
@@ -651,8 +652,14 @@ async function fetchList(deps: ListDeps, { base, headers }: Connection): Promise
       deps.error(`Could not read the setup list. Waku answered ${res.status}${await errorDetail(res)}.`)
       return null
     }
-    const body = (await res.json()) as { sources?: unknown }
-    return Array.isArray(body.sources) ? (body.sources as ListedSource[]) : []
+    let body: { sources?: unknown }
+    try {
+      body = (await res.json()) as { sources?: unknown }
+    } catch {
+      deps.error('Could not read the setup list. Waku sent an answer that this command cannot read.')
+      return null
+    }
+    return Array.isArray(body?.sources) ? (body.sources as ListedSource[]) : []
   } catch (err) {
     deps.error(`Could not read the setup list: the request failed${requestFailure(err)}.`)
     return null
