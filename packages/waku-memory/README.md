@@ -152,9 +152,10 @@ console:
 Open https://www.waku.one/tables/3f9c2d1e-… to choose which columns stay hidden. Nothing is shared until you do.
 ```
 
-You open the link and choose which columns stay hidden. Members of a space
-see the names of hidden columns, not their contents. Nobody else sees the
-table until you confirm it on that page. Only you can share it into a space.
+You open the link. You choose which columns stay hidden on that page.
+Members of a space see the names of hidden columns, not their contents.
+Nobody else sees the table until you confirm it on that page. Only you can
+share it into a space.
 
 Put a path that holds spaces in quotes. An agent such as Claude Code can run
 the same line when you ask it to put a spreadsheet into Waku.

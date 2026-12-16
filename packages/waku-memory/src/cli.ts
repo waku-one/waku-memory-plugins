@@ -298,9 +298,9 @@ export function printUsage(): void {
   console.log('')
   console.log('Usage: npx waku-memory table import <file>')
   console.log('')
-  console.log('  Sends an .xlsx or .csv file of up to 10 MB to Waku as a draft table, with')
+  console.log('  Sends an .xlsx or .csv file of up to 10 MB to Waku as a draft table. It uses')
   console.log('  the key that "login" saved. It prints a link to the Waku console. You choose')
-  console.log('  there which columns stay hidden. Nothing is shared until you do.')
+  console.log('  which columns stay hidden on that page. Nothing is shared until you do.')
   console.log('')
   console.log('Usage: npx waku-memory login [--url <ingest-base>]')
   console.log('')
@@ -1221,6 +1221,7 @@ function realTableImportDeps(): TableImportDeps {
     configDir: join(homedir(), '.waku-memory'),
     home: homedir(),
     cwd: process.cwd(),
+    platform: process.platform,
     fetchImpl: fetch,
     log: (line) => console.log(line),
     error: (line) => console.error(line),
