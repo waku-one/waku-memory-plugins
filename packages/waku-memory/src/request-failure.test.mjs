@@ -16,7 +16,8 @@ import { fileURLToPath } from 'node:url'
 import { actOff } from './act.ts'
 import { postConsent } from './capture.ts'
 import { handleHookEvent } from './hook.ts'
-import { requestFailure } from './request-failure.ts'
+import { failureSummary, requestFailure } from './request-failure.ts'
+import { run } from './cli.ts'
 
 const KEY = 'mem_sk_first\nsecond-half-of-the-key'
 const HALF = 'mem_sk_first'
@@ -118,4 +119,40 @@ test('act off and the Auto-save switch print no line holding the key', async () 
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test('failureSummary names the class and the code, never the message', () => {
+  const err = new TypeError(`Headers.append: "Bearer ${KEY}" is an invalid header value.`, { cause: { code: 'UND_ERR_INVALID_ARG' } })
+  assert.equal(failureSummary(err), 'TypeError (UND_ERR_INVALID_ARG)')
+  assert.equal(failureSummary(new TypeError(`Bearer ${KEY}`)), 'TypeError')
+  assert.equal(failureSummary(`Bearer ${KEY}`), 'Error')
+  assert.equal(failureSummary(Object.assign(new Error('x'), { name: `Bearer ${KEY}` })), 'Error')
+})
+
+test('a command that throws prints "unexpected failure" with no line holding the key', async () => {
+  const dir = home()
+  const before = { home: process.env.HOME, log: console.log, error: console.error }
+  const printed = []
+  process.env.HOME = dir
+  // act status prints through console.log. The first print throws a
+  // TypeError whose message holds the key, so the error escapes the
+  // command and reaches run()'s own catch.
+  console.log = () => {
+    throw new TypeError(`Headers.append: "Bearer ${KEY}" is an invalid header value.`)
+  }
+  console.error = (...args) => printed.push(args.join(' '))
+  process.exitCode = undefined
+  try {
+    run(['act', 'status'])
+    for (let i = 0; i < 200 && process.exitCode === undefined; i++) await new Promise((r) => setTimeout(r, 5))
+    assert.equal(process.exitCode, 1)
+  } finally {
+    process.env.HOME = before.home
+    console.log = before.log
+    console.error = before.error
+    process.exitCode = undefined
+    rmSync(dir, { recursive: true, force: true })
+  }
+  assert.deepEqual(printed, ['waku-memory act: unexpected failure -- TypeError.'])
+  for (const line of printed) assert.ok(!line.includes(HALF), line)
 })

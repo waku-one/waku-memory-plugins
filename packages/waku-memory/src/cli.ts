@@ -50,6 +50,7 @@ import {
 import { type LoginDeps, login } from './login.ts'
 import { type SetupDeps, setupAuto, setupNeedsRefresh, setupSave } from './setup-list.ts'
 import { type ClaudeRun, type RestoreDeps, listSetup, setupRestore } from './setup-restore.ts'
+import { failureSummary } from './request-failure.ts'
 import { type TableImportDeps, tableImport } from './table-import.ts'
 
 export const DEFAULT_URL = 'https://api.waku.one/mcp'
@@ -1019,8 +1020,11 @@ export async function setup(
   }
 }
 
+// Each "unexpected failure" line names the error's class and at most its
+// code (request-failure.ts), never its message. A failure that escapes a
+// command can be a fetch error whose message quotes "Bearer <key>".
 function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err)
+  return failureSummary(err)
 }
 
 // Reads all of stdin and joins it back into one string. A hook event is a

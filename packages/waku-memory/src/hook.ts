@@ -57,7 +57,7 @@ import { type DialogueEntry, type Piece, formatDelta, renderEntries } from './di
 import { type HarnessId, type HarnessProfile, actOutput, profileFor } from './harnesses.ts'
 import { locationOf, resolveProject } from './project.ts'
 import { briefNoticeFrom, noticeFrom } from './notice.ts'
-import { requestFailure } from './request-failure.ts'
+import { failureSummary } from './request-failure.ts'
 
 // SESSION_END_HOOK_TIMEOUT_S/SESSION_END_TIMEOUT_MS are the Claude Code
 // profile's numbers (harnesses.ts's PROFILES.claude_code) -- defined there,
@@ -331,8 +331,7 @@ function postJson(
 // header value it refuses quotes the value, "Bearer <key>", so printing it
 // would break rule 2 of the module comment.
 function errorMessage(err: unknown): string {
-  const name = err instanceof Error ? err.name : 'error'
-  return `${name}${requestFailure(err)}`
+  return failureSummary(err)
 }
 
 // §6: 0.16 s start-up + one round trip measured 0.6-1.2 s; a black hole
