@@ -38,6 +38,7 @@ import {
   scanAll,
 } from './bootstrap.ts'
 import { CONFIG_FILE_NAME, SESSION_END_HOOK_TIMEOUT_S } from './hook.ts'
+import { requestFailure } from './request-failure.ts'
 // Task 9's Codex writers (spec 012 §4.2, §4.3, §4.6), consumed here rather
 // than re-implemented: codex-config.ts already decided *what* the TOML
 // table, the hooks.json entries and the marketplace entry should look like,
@@ -740,7 +741,7 @@ export async function postConsent(
     if (res.ok) return { ok: true }
     return { ok: false, status: res.status, message: `/capture/${harness} responded ${res.status}` }
   } catch (err) {
-    return { ok: false, status: null, message: `PUT /capture/${harness} failed -- ${err instanceof Error ? err.message : String(err)}` }
+    return { ok: false, status: null, message: `PUT /capture/${harness} failed${requestFailure(err)}` }
   }
 }
 

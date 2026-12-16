@@ -28,6 +28,7 @@ import { basename, join, relative, sep } from 'node:path'
 
 import { type HookCommandEntry, isOwnEntry } from './capture.ts'
 import { CONFIG_FILE_NAME, SHIM_VERSION } from './hook.ts'
+import { requestFailure } from './request-failure.ts'
 
 export const SETUP_STATE_FILE = 'setup.json'
 
@@ -982,7 +983,7 @@ export async function setupSave(
       body: JSON.stringify(payload),
     })
   } catch (err) {
-    deps.error(`The setup was not saved: the request failed (${err instanceof Error ? err.message : String(err)}).`)
+    deps.error(`The setup was not saved: the request failed${requestFailure(err)}.`)
     return false
   }
   if (res.status === 401) {

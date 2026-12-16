@@ -50,6 +50,8 @@ import {
 import { type LoginDeps, login } from './login.ts'
 import { type SetupDeps, setupAuto, setupNeedsRefresh, setupSave } from './setup-list.ts'
 import { type ClaudeRun, type RestoreDeps, listSetup, setupRestore } from './setup-restore.ts'
+import { failureSummary } from './request-failure.ts'
+import { type TableImportDeps, tableImport } from './table-import.ts'
 
 export const DEFAULT_URL = 'https://api.waku.one/mcp'
 export const DEFAULT_NAME = 'waku'
@@ -140,6 +142,9 @@ export function parseArgs(argv: string[]): {
   // after the subcommand ("on" in "setup auto on"); --label takes a value,
   // --dry-run and --auto are bare.
   third: string | undefined
+  // spec 118 D16: "table import <file>" takes one file. A fourth positional
+  // is a path with spaces that was not quoted.
+  fourth: string | undefined
   label: string | undefined
   dryRun: boolean
   auto: boolean
@@ -234,6 +239,7 @@ export function parseArgs(argv: string[]): {
     login,
     key,
     third: positional[2],
+    fourth: positional[3],
     label,
     dryRun,
     auto,
@@ -290,6 +296,12 @@ export function printUsage(): void {
   console.log('  and file edit. Waku then adds your saved rules for that step. It needs')
   console.log('  full record on, and each step waits for Waku for up to 1.5 seconds.')
   console.log('  "act off" removes the hook. "act status" prints whether it is on.')
+  console.log('')
+  console.log('Usage: npx waku-memory table import <file>')
+  console.log('')
+  console.log('  Sends an .xlsx or .csv file of up to 10 MB to Waku as a draft table. It uses')
+  console.log('  the key that "login" saved. It prints a link to the Waku console. You choose')
+  console.log('  which columns stay hidden on that page. Nothing is shared until you do.')
   console.log('')
   console.log('Usage: npx waku-memory login [--url <ingest-base>]')
   console.log('')
@@ -425,6 +437,9 @@ export type Dispatch =
   // spec 071 F1: `act on|off|status`. It reads the key and the URL that
   // "full-record on" saved, so it takes no flags.
   | { kind: 'act'; action: 'on' | 'off' | 'status' }
+  // spec 118 D16: `table import <file>`. It reads the key and the URL that
+  // "login" saved, so it takes no flags.
+  | { kind: 'table-import'; file: string }
 
 // Accepts a bare integer ("90") or an integer with a trailing "d" ("90d") --
 // the brief's two named shapes, spec 011 §9. Anything else (empty, signed,
@@ -522,7 +537,7 @@ export function dispatch(argv: string[]): Dispatch {
   // existed to pin it. See cli.test.mjs's dispatch block.
   if (argv.includes('--help') || argv.includes('-h')) return { kind: 'help' }
 
-  const { command, subcommand, name, url, since, all, noBootstrap, harness, login: loginFlag, key, third, label, dryRun, auto, items, yes, answer, list } =
+  const { command, subcommand, name, url, since, all, noBootstrap, harness, login: loginFlag, key, third, fourth, label, dryRun, auto, items, yes, answer, list } =
     parseArgs(argv)
   if (command === undefined) return { kind: 'no-command' }
   if (command === 'login') {
@@ -629,6 +644,24 @@ export function dispatch(argv: string[]): Dispatch {
       }
     }
     return { kind: 'act', action: subcommand }
+  }
+  if (command === 'table') {
+    if (subcommand !== 'import') {
+      return {
+        kind: 'bad-flag',
+        message: `waku-memory table: expected "import"${subcommand === undefined ? '' : ` -- got "${subcommand}"`}.`,
+      }
+    }
+    if (third === undefined || third.trim() === '') {
+      return { kind: 'bad-flag', message: 'waku-memory table import: name the .xlsx or .csv file to import.' }
+    }
+    if (fourth !== undefined) {
+      return {
+        kind: 'bad-flag',
+        message: 'waku-memory table import takes one file. Put a path that holds spaces in quotes.',
+      }
+    }
+    return { kind: 'table-import', file: third }
   }
   if (command !== 'setup') return { kind: 'unknown', command }
   // spec 073 D8. Plain "setup" still writes the MCP server's URL.
@@ -987,8 +1020,11 @@ export async function setup(
   }
 }
 
+// Each "unexpected failure" line names the error's class and at most its
+// code (request-failure.ts), never its message. A failure that escapes a
+// command can be a fetch error whose message quotes "Bearer <key>".
 function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err)
+  return failureSummary(err)
 }
 
 // Reads all of stdin and joins it back into one string. A hook event is a
@@ -1182,6 +1218,18 @@ export function refreshSetupInBackground(): void {
   })
   child.on('error', () => {})
   child.unref()
+}
+
+function realTableImportDeps(): TableImportDeps {
+  return {
+    configDir: join(homedir(), '.waku-memory'),
+    home: homedir(),
+    cwd: process.cwd(),
+    platform: process.platform,
+    fetchImpl: fetch,
+    log: (line) => console.log(line),
+    error: (line) => console.error(line),
+  }
 }
 
 function realActDeps(): ActDeps {
@@ -1557,6 +1605,16 @@ export function run(argv: string[]): void {
         })
       return
     }
+    case 'table-import':
+      void tableImport(realTableImportDeps(), d.file)
+        .then((ok) => {
+          process.exitCode = ok ? 0 : 1
+        })
+        .catch((err) => {
+          console.error(`waku-memory table import: unexpected failure -- ${errorMessage(err)}.`)
+          process.exitCode = 1
+        })
+      return
     default: {
       const exhaustive: never = d
       throw new Error(`unhandled dispatch kind: ${JSON.stringify(exhaustive)}`)

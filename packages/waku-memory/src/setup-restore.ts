@@ -24,6 +24,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { requestFailure } from './request-failure.ts'
 import { APP_WORD, TYPE_WORD, display, parseToml, readConfig } from './setup-list.ts'
 
 export type ListedItem = {
@@ -620,6 +621,8 @@ async function errorDetail(res: Response): Promise<string> {
   }
 }
 
+export const KEY_REFUSED = 'Waku did not accept the saved key. Run "npx -y waku-memory login", then try again.'
+
 type ListDeps = Pick<RestoreDeps, 'configDir' | 'fetchImpl' | 'log' | 'error'>
 type Connection = { base: string; headers: Record<string, string> }
 
@@ -642,17 +645,23 @@ async function fetchList(deps: ListDeps, { base, headers }: Connection): Promise
   try {
     const res = await deps.fetchImpl(`${base}/setup`, { headers })
     if (res.status === 401) {
-      deps.error('Waku did not accept the saved key. Run "npx -y waku-memory login", then try again.')
+      deps.error(KEY_REFUSED)
       return null
     }
     if (!res.ok) {
       deps.error(`Could not read the setup list. Waku answered ${res.status}${await errorDetail(res)}.`)
       return null
     }
-    const body = (await res.json()) as { sources?: unknown }
-    return Array.isArray(body.sources) ? (body.sources as ListedSource[]) : []
+    let body: { sources?: unknown }
+    try {
+      body = (await res.json()) as { sources?: unknown }
+    } catch {
+      deps.error('Could not read the setup list. Waku sent an answer that this command cannot read.')
+      return null
+    }
+    return Array.isArray(body?.sources) ? (body.sources as ListedSource[]) : []
   } catch (err) {
-    deps.error(`Could not read the setup list: the request failed (${err instanceof Error ? err.message : String(err)}).`)
+    deps.error(`Could not read the setup list: the request failed${requestFailure(err)}.`)
     return null
   }
 }
@@ -726,7 +735,7 @@ export async function setupRestore(deps: RestoreDeps, opts: { ids: string[]; yes
       return false
     }
   } catch (err) {
-    deps.error(`The Setup page will not show this restore: the request failed (${err instanceof Error ? err.message : String(err)}).`)
+    deps.error(`The Setup page will not show this restore: the request failed${requestFailure(err)}.`)
     return false
   }
   return !marked.some((o) => o.state === 'failed')
