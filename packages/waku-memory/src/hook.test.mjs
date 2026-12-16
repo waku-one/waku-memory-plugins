@@ -418,25 +418,26 @@ test('Stop is not subject to the SessionEnd timeout', async () => {
   })
 })
 
-test('a rejected fetch names its cause on stderr, not only "fetch failed"', async () => {
+test('a rejected fetch names its cause by its code on stderr, never by its message', async () => {
   // Measured 2026-09-04 (status.md item 24b): undici wraps every failure as
   // TypeError("fetch failed") and puts the reason on `cause` -- here the
   // real one, an Authorization header carrying a control character. The
   // hook printed only the wrapper and the cause was found by re-running the
-  // request by hand. Content and the key are still never printed: a cause
-  // names an error class and a code, not what was sent.
+  // request by hand. So stderr names the cause's code. It never prints a
+  // message: Node's message for a refused header value quotes the value,
+  // which is the key (request-failure.ts).
   await withDir(async (dir) => {
     const configDir = join(dir, 'config')
     writeConfig(configDir)
     const transcriptPath = join(dir, 'transcript.jsonl')
     writeFileSync(transcriptPath, userLine('abc'), 'utf8')
 
-    const cause = Object.assign(new Error('invalid Authorization header'), {
+    const cause = Object.assign(new Error('invalid Authorization header "Bearer sekret"'), {
       name: 'InvalidArgumentError',
       code: 'UND_ERR_INVALID_ARG',
     })
     const fetchImpl = async () => {
-      throw new TypeError('fetch failed', { cause })
+      throw new TypeError('fetch failed for Bearer sekret', { cause })
     }
 
     const stderr = await captureStderr(() =>
@@ -446,12 +447,11 @@ test('a rejected fetch names its cause on stderr, not only "fetch failed"', asyn
       ),
     )
 
-    assert.match(stderr, /fetch failed/)
-    assert.match(stderr, /UND_ERR_INVALID_ARG/)
-    assert.match(stderr, /invalid Authorization header/)
+    assert.match(stderr, /POST \/ingest\/session failed -- TypeError \(UND_ERR_INVALID_ARG\)\./)
     // Rule 2 of hook.ts's module comment, pinned: neither the key nor a
     // transcript byte reaches stderr, cause or no cause.
     assert.doesNotMatch(stderr, /sekret/)
+    assert.doesNotMatch(stderr, /invalid Authorization header/)
     assert.doesNotMatch(stderr, /\babc\b/)
   })
 })

@@ -57,6 +57,7 @@ import { type DialogueEntry, type Piece, formatDelta, renderEntries } from './di
 import { type HarnessId, type HarnessProfile, actOutput, profileFor } from './harnesses.ts'
 import { locationOf, resolveProject } from './project.ts'
 import { briefNoticeFrom, noticeFrom } from './notice.ts'
+import { requestFailure } from './request-failure.ts'
 
 // SESSION_END_HOOK_TIMEOUT_S/SESSION_END_TIMEOUT_MS are the Claude Code
 // profile's numbers (harnesses.ts's PROFILES.claude_code) -- defined there,
@@ -322,19 +323,16 @@ function postJson(
   })
 }
 
-// undici wraps every network-level failure as TypeError("fetch failed") and
-// puts the reason on `cause` -- a DNS name, a refused connection, our own
-// abort, or (2026-09-04) an Authorization header carrying a control
-// character. The wrapper alone told an operator nothing. The cause is an
-// error class, a code and a sentence, never the request that failed, so
-// printing it keeps rule 2 of the module comment.
+// What stderr says about a failure: the error's class and, from
+// request-failure.ts, at most its code. undici wraps a network failure as
+// TypeError("fetch failed") and puts the reason's code on `cause`, such as
+// UND_ERR_INVALID_ARG for an Authorization header carrying a control
+// character (2026-09-04). Neither message is printed. Node's message for a
+// header value it refuses quotes the value, "Bearer <key>", so printing it
+// would break rule 2 of the module comment.
 function errorMessage(err: unknown): string {
-  if (!(err instanceof Error)) return String(err)
-  const cause = (err as { cause?: unknown }).cause
-  if (!(cause instanceof Error)) return err.message
-  const code = (cause as { code?: unknown }).code
-  const codePart = typeof code === 'string' ? ` ${code}` : ''
-  return `${err.message} (cause: ${cause.name}${codePart}: ${cause.message})`
+  const name = err instanceof Error ? err.name : 'error'
+  return `${name}${requestFailure(err)}`
 }
 
 // §6: 0.16 s start-up + one round trip measured 0.6-1.2 s; a black hole

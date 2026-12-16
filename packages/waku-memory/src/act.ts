@@ -25,6 +25,7 @@ import {
 } from './capture.ts'
 import { type CodexHooksFile, addCodexAct, hasCodexAct, ownCodexIndexPath, removeCodexAct } from './codex-config.ts'
 import { CONFIG_FILE_NAME } from './hook.ts'
+import { requestFailure } from './request-failure.ts'
 
 // The first shim whose hook answers PreToolUse. An older copy would start
 // before every tool call and do nothing.
@@ -110,7 +111,7 @@ async function putSwitch(deps: ActDeps, config: Config, on: boolean): Promise<st
     })
     return res.ok ? null : `Waku answered ${res.status}`
   } catch (err) {
-    return `the request failed (${err instanceof Error ? err.message : String(err)})`
+    return `the request failed${requestFailure(err)}`
   }
 }
 
