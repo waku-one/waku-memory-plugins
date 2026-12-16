@@ -134,6 +134,31 @@ channel on at Waku with the saved key. `act off` removes the hook and turns
 the channel off. `full-record off` removes this hook too. In Codex, trust the
 new entry once in `/hooks`.
 
+### Import a table
+
+```
+npx waku-memory table import <file>
+```
+
+`table import` sends one .xlsx or .csv file of up to 10 MB to Waku as a
+draft table. It uses the key that `npx waku-memory login` saved in
+`~/.waku-memory/config.json`. With no saved key, it prints "Run npx
+waku-memory login first." and sends nothing.
+
+The command uploads the file. The command then prints a link to the Waku
+console:
+
+```
+Open https://www.waku.one/tables/3f9c2d1e-… to choose which columns stay hidden. Nothing is shared until you do.
+```
+
+You open the link and choose which columns stay hidden. Members of a space
+see the names of hidden columns, not their contents. Nobody else sees the
+table until you confirm it on that page. Only you can share it into a space.
+
+Put a path that holds spaces in quotes. An agent such as Claude Code can run
+the same line when you ask it to put a spreadsheet into Waku.
+
 ### Other commands
 
 - `npx waku-memory login [--url <ingest-base>]` signs in through the browser
