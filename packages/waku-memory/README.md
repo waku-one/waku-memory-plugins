@@ -140,8 +140,9 @@ new entry once in `/hooks`.
 npx waku-memory table import <file>
 ```
 
-`table import` sends one .xlsx or .csv file of up to 10 MB to Waku as a
-draft table. It uses the key that `npx waku-memory login` saved in
+`table import` sends one .xlsx, .csv or .docx file of up to 10 MB to Waku
+as a draft table. Each table of a Word file becomes a table you can choose
+on the console, as each sheet of a workbook does. It uses the key that `npx waku-memory login` saved in
 `~/.waku-memory/config.json`. With no saved key, it prints "Run npx
 waku-memory login first." and sends nothing.
 

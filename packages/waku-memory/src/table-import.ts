@@ -1,5 +1,6 @@
-// `table import <file>` (spec 118 D16, task A14): sends an .xlsx or .csv
-// file to Waku as a draft table. The command makes the same MCP calls any
+// `table import <file>` (spec 118 D16, task A14): sends an .xlsx, .csv or
+// .docx file to Waku as a draft table. Each table of a Word file becomes a
+// part to choose on the console, as each sheet of a workbook does (C3). The command makes the same MCP calls any
 // agent makes, and adds no route:
 //
 //   1. table.import with `filename` and `size` answers an upload address,
@@ -33,10 +34,10 @@ export { KEY_REFUSED }
 
 // D2's limits, and the server's own sentences for them (waku_domain.tables).
 export const MAX_FILE_BYTES = 10 * 1024 * 1024
-export const FORMATS = ['xlsx', 'csv'] as const
+export const FORMATS = ['xlsx', 'csv', 'docx'] as const
 
 export const NO_KEY = 'Run npx waku-memory login first.'
-export const WRONG_FORMAT = 'Waku imports .xlsx and .csv files.'
+export const WRONG_FORMAT = 'Waku imports .xlsx, .csv and .docx files.'
 export const TOO_LARGE = 'This file is over 10 MB. Waku imports files up to 10 MB.'
 export const EMPTY = 'This file is empty. Waku imports a file that holds at least one row.'
 export const BAD_KEY =
@@ -45,7 +46,7 @@ export const TABLES_OFF = 'Waku has not turned on tables for this account yet.'
 export const UNREADABLE = 'Waku sent an answer that this command cannot read.'
 export const NOT_RECEIVED = 'Waku did not receive the file. Run this command again.'
 export function linkSentence(name: string): string {
-  return `${printable(name)} is a link to a file that is not an .xlsx or .csv file.`
+  return `${printable(name)} is a link to a file that is not an .xlsx, .csv or .docx file.`
 }
 
 // The longest server text this command prints, and the most of a response
