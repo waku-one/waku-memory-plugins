@@ -299,7 +299,7 @@ export function printUsage(): void {
   console.log('')
   console.log('Usage: npx waku-memory table import <file>')
   console.log('')
-  console.log('  Sends an .xlsx or .csv file of up to 10 MB to Waku as a draft table. It uses')
+  console.log('  Sends an .xlsx, .csv or .docx file of up to 10 MB to Waku as a draft table. It uses')
   console.log('  the key that "login" saved. It prints a link to the Waku console. You choose')
   console.log('  which columns stay hidden on that page. Nothing is shared until you do.')
   console.log('')
@@ -653,7 +653,7 @@ export function dispatch(argv: string[]): Dispatch {
       }
     }
     if (third === undefined || third.trim() === '') {
-      return { kind: 'bad-flag', message: 'waku-memory table import: name the .xlsx or .csv file to import.' }
+      return { kind: 'bad-flag', message: 'waku-memory table import: name the .xlsx, .csv or .docx file to import.' }
     }
     if (fourth !== undefined) {
       return {

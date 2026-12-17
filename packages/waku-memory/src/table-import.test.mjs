@@ -15,6 +15,7 @@ import { SHIM_VERSION } from './hook.ts'
 import {
   BAD_KEY,
   EMPTY,
+  FORMATS,
   KEY_REFUSED,
   NOT_RECEIVED,
   MAX_FILE_BYTES,
@@ -570,7 +571,7 @@ test('the checks run on the real path of a link', async () => {
   const waku = fakeWaku({ tool: standard })
   const lines = output()
   assert.equal(await tableImport(deps(where, waku, lines), join(where.downloads, 'investors.csv')), false)
-  assert.deepEqual(lines.err, ['investors.csv is a link to a file that is not an .xlsx or .csv file.'])
+  assert.deepEqual(lines.err, ['investors.csv is a link to a file that is not an .xlsx, .csv or .docx file.'])
   // A link whose own name is not .csv or .xlsx gets the plain sentence.
   symlinkSync(secret, join(where.downloads, 'investors'))
   const plain = output()
@@ -678,4 +679,33 @@ test('an event stream that stops at the timeout says Waku did not answer in time
     clearInterval(keepAlive)
   }
   assert.deepEqual(lines.err, ['This command could not reach Waku (no answer in time).'])
+})
+
+test('a Word file is sent as it is, and the PUT carries the type Waku signed (C3)', async () => {
+  const where = place()
+  const file = join(where.downloads, 'Board minutes.docx')
+  const data = Buffer.from('PK\u0003\u0004 not really a document')
+  writeFileSync(file, data)
+  const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  const waku = fakeWaku({
+    tool: (params, id) =>
+      params.arguments.table ? toolResult(id, { table: TABLE, state: 'reading', link: LINK, message: SENTENCE }) : toolResult(id, firstAnswer(params.arguments, DOCX)),
+  })
+  const lines = output()
+
+  assert.equal(await tableImport(deps(where, waku, lines), file), true)
+
+  assert.deepEqual(toolCalls(waku.requests), [
+    { name: 'table.import', arguments: { filename: 'Board minutes.docx', size: data.length } },
+    { name: 'table.import', arguments: { table: TABLE } },
+  ])
+  const put = waku.requests.find((r) => r.method === 'PUT')
+  assert.deepEqual(put.headers, { 'content-type': DOCX })
+  assert.deepEqual(lines.out, [SENTENCE])
+  assert.deepEqual(lines.err, [])
+})
+
+test('the formats are .xlsx, .csv and .docx, and anything else is refused with the server\'s sentence', () => {
+  assert.deepEqual([...FORMATS], ['xlsx', 'csv', 'docx'])
+  assert.equal(WRONG_FORMAT, 'Waku imports .xlsx, .csv and .docx files.')
 })
