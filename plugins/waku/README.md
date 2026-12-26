@@ -48,6 +48,12 @@ configuration only. After you update, Claude Code shows the row when you are
 not signed in to Waku, and `/waku-memories` opens the pane. If you do not
 want the program on your machine, turn the plugin off with `/plugin`.
 
+### New in 0.15.7
+
+When you ask an agent to continue earlier work, the skill tells it to find
+that session with `session.search` and read it back with `session.resume`.
+It asks you which one when two could be meant.
+
 ### New in 0.15.6
 
 The program for Claude Code works as it did in 0.15.5. One line of it held
